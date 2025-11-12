@@ -23,47 +23,78 @@ npm run start:opener
 npm run start:popup
 ```
 
-## Testing
+## Testing Flow
 
 1. Open http://localhost:3000 in your browser (the opener window)
-2. Click "Open Popup on Port 3001" - this opens a popup on a different origin
-3. Watch the message logs in both windows to see the communication flow
 
-## What to Observe
+2. **Step 1: Click "Open Popup on Port 3001"**
+    - Opens a popup on a different origin (port 3001)
+    - The popup immediately shows `window.opener is NULL` in a red status box
+    - NO messages are sent automatically
+    - The popup logs confirm it cannot access the opener directly
+
+3. **Wait a few seconds**
+    - Notice that nothing happens - no communication occurs
+    - The popup shows a timer message after 2 seconds confirming no messages received
+
+4. **Step 2: Click "Send Initial Handshake"** (in the opener window)
+    - The opener sends the first message to the popup
+    - The popup receives the message WITH `event.source` (a reference back to the opener)
+    - The popup stores `event.source` and `event.origin`
+    - The status box turns GREEN showing connection established
+    - The popup automatically sends a "ready" confirmation back
+
+5. **Test the connection:**
+    - Click "Send Another Message" in the opener to send additional messages
+    - Click "Send Response to Opener" in the popup to send messages back
+    - Click "Test window.opener" in the popup to verify it's still null but communication works
+
+## What This Demonstrates
+
+### The Problem:
+- The `Referrer-Policy: strict-origin-when-cross-origin` header causes `window.opener` to be `null` in cross-origin popups
+- Without `window.opener`, the popup cannot initiate communication with `window.opener.postMessage()`
+- This breaks traditional popup-to-opener communication patterns
+
+### The Solution:
+1. **Opener keeps the reference**: The opener maintains its reference to the popup (`popup = window.open(...)`)
+2. **Opener initiates contact**: The opener must send the first message (`popup.postMessage(...)`)
+3. **Popup uses event.source**: When the popup receives a message, it gets `event.source` which is a reference to the opener
+4. **Bidirectional communication established**: The popup can now send messages back using `event.source.postMessage()`
+
+## Key Observations
 
 ### In the Opener Window (port 3000):
-- The server sets `Referrer-Policy: strict-origin-when-cross-origin`
-- The opener maintains a reference to the popup window
-- Messages can be sent to the popup using `popup.postMessage()`
-- The opener receives messages from the popup
+- Server sets `Referrer-Policy: strict-origin-when-cross-origin` header
+- The opener maintains its reference to the popup even when popup's `window.opener` is null
+- The opener must initiate communication first
+- All messages to/from the popup are logged with timestamps
 
 ### In the Popup Window (port 3001):
-- `window.opener` will be `null` (shown in red status box)
-- The popup cannot directly access `window.opener`
-- BUT the popup can still communicate using `event.source` from received messages
-- The popup stores the opener reference from the first message's `event.source`
+- `window.opener` is `null` immediately on load (shown in red status box)
+- The popup cannot communicate until it receives a message from the opener
+- Once a message is received, `event.source` provides a way to communicate back
+- `window.opener` remains `null` even after communication is established (but `event.source` works)
 
-## Key Communication Flow
-
-1. **Opener** opens popup and stores the reference
-2. **Opener** waits 1 second then sends an "init" message to popup
-3. **Popup** receives the message and stores `event.source` and `event.origin`
-4. **Popup** sends back a "ready" confirmation using `event.source.postMessage()`
-5. **Opener** receives confirmation and sends a "welcome" message
-6. Both windows can now exchange messages freely
-
-## Important Security Notes
+## Security Considerations
 
 - Always verify `event.origin` before processing messages
 - Never use '*' as the target origin in `postMessage()`
 - Store and validate the expected origin
+- The popup should only trust the first message's `event.source` as the legitimate opener
 
-## How It Works
+## Technical Details
 
-Even though `window.opener` is null in the popup:
-- The opener keeps its reference to the popup window
-- When the opener sends a message, the popup receives it with `event.source`
-- `event.source` is a reference back to the opener window
-- The popup can use `event.source.postMessage()` to send messages back
+### Why does window.opener become null?
+The `Referrer-Policy: strict-origin-when-cross-origin` header triggers a security feature that "disowns" the opener relationship for cross-origin windows, setting `window.opener` to `null`.
 
-This demonstrates that cross-origin communication is possible even with strict referrer policies that null out `window.opener`.
+### How does event.source work?
+When a window receives a message via `postMessage`, the event object includes:
+- `event.source`: A reference to the window that sent the message
+- `event.origin`: The origin of the sender
+- `event.data`: The message data
+
+This `event.source` can be used to send messages back, effectively replacing the lost `window.opener` reference.
+
+## Browser Compatibility
+This solution works in all modern browsers that support `postMessage` (IE8+, and all modern versions of Chrome, Firefox, Safari, Edge).
