@@ -1,0 +1,20 @@
+{
+  "name": "cross-origin-popup-demo",
+  "version": "1.0.0",
+  "description": "Demo of cross-origin communication between opener and popup windows with strict referrer policy",
+  "scripts": {
+    "start": "npm run start:both",
+    "start:opener": "node opener-server.js",
+    "start:popup": "node popup-server.js",
+    "start:both": "concurrently \"npm run start:opener\" \"npm run start:popup\"",
+    "install-and-start": "npm install && npm start"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.0"
+  },
+  "author": "",
+  "license": "MIT"
+}
